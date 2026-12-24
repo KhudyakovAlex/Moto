@@ -1,0 +1,1028 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Стенд. Вид сбоку. Moto</title>
+  <style>
+    :root {
+      --bg: #f7f5f0;
+      --panel: #fff;
+      --ink: #222;
+      --muted: #555;
+      --line: #d8d2c6;
+      --accent: #1a365d;
+      --warn: #b91c1c;
+      --ok: #166534;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    header {
+      padding: 14px 18px 8px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+    }
+    h1 { margin: 0 0 6px; font-size: 20px; }
+    header p { margin: 0; color: var(--muted); font-size: 13px; max-width: 980px; line-height: 1.4; }
+    .layout {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      min-height: calc(100vh - 78px);
+    }
+    aside {
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      padding: 12px 14px 24px;
+      overflow: auto;
+    }
+    main { padding: 12px; overflow: auto; }
+    h2 { margin: 14px 0 8px; font-size: 14px; }
+    h2:first-child { margin-top: 0; }
+    label, .row { display: block; font-size: 13px; margin: 0 0 8px; }
+    .row span, label span { display: flex; justify-content: space-between; gap: 8px; }
+    input[type="range"] { width: 100%; }
+    input[type="number"], select, textarea {
+      width: 100%;
+      margin-top: 3px;
+      padding: 4px 6px;
+      font: inherit;
+    }
+    textarea { min-height: 72px; resize: vertical; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+    button {
+      font: inherit;
+      padding: 5px 8px;
+      cursor: pointer;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      background: #fff;
+      border: 1px solid var(--line);
+      cursor: grab;
+    }
+    canvas.drag { cursor: grabbing; }
+    .status {
+      margin-top: 8px;
+      font-size: 13px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+    .bad { color: var(--warn); }
+    .good { color: var(--ok); }
+    .hint { color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .lifts { display: grid; gap: 6px; }
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Виртуальный стенд. Вид сбоку</h1>
+    <p>Схема для понимания формулы и размеров. Габарит 50×50 см, формула 6×6 и подъём колеса +25 см — из ТЗ. Диаметр колеса, высота платформы и шаг осей не утверждены: на стенде это входные числа. Кузов в модели горизонтален.</p>
+  </header>
+  <div class="layout">
+    <aside>
+      <h2>Ходовая</h2>
+      <label>Колёсная формула
+        <select id="formula">
+          <option value="2">4×4 — две оси</option>
+          <option value="3" selected>6×6 — три оси</option>
+          <option value="4">8×8 — четыре оси</option>
+        </select>
+      </label>
+      <div class="pair">
+        <label>Длина платформы, см
+          <input id="bodyLen" type="number" min="20" max="120" step="1" value="50"/>
+        </label>
+        <label>Диаметр колеса, см
+          <input id="wheelD" type="number" min="4" max="40" step="0.5" value="16"/>
+        </label>
+      </div>
+      <div class="pair">
+        <label>Подъём колеса, см
+          <input id="liftMax" type="number" min="0" max="40" step="0.5" value="25"/>
+        </label>
+        <label>Номинальная высота низа, см
+          <input id="rideH" type="number" min="4" max="90" step="0.5" value="42"/>
+        </label>
+      </div>
+      <div class="pair">
+        <label>Вынос передней оси, см
+          <input id="frontInset" type="number" min="0" max="30" step="0.5" value="8"/>
+        </label>
+        <label>Вынос задней оси, см
+          <input id="rearInset" type="number" min="0" max="30" step="0.5" value="8"/>
+        </label>
+      </div>
+      <p class="hint">Номинальная высота низа — над ровным полом при нулевом подъёме колёс. Диаметр 16 см и высота 42 см — условные, не из ТЗ. Высота 42 см взята, чтобы ход 25 см не упирал колесо в кузов.</p>
+
+      <h2>Ландшафт</h2>
+      <label>Тип
+        <select id="terrainType">
+          <option value="flat">Ровный пол</option>
+          <option value="step">Порог / препятствие</option>
+          <option value="stairs" selected>Лестница вверх</option>
+          <option value="stairsDown">Лестница вниз</option>
+          <option value="custom">Свой профиль</option>
+        </select>
+      </label>
+      <div id="stepFields" class="pair">
+        <label>Начало, см
+          <input id="stepX" type="number" step="1" value="70"/>
+        </label>
+        <label>Высота, см
+          <input id="stepH" type="number" step="0.5" value="25"/>
+        </label>
+        <label>Длина площадки, см
+          <input id="stepW" type="number" step="1" value="40"/>
+        </label>
+      </div>
+      <div id="stairFields">
+        <div class="pair">
+          <label>Начало марша, см
+            <input id="stairX" type="number" step="1" value="70"/>
+          </label>
+          <label>Ступеней
+            <input id="stairN" type="number" min="1" max="16" step="1" value="6"/>
+          </label>
+        </div>
+        <div class="pair">
+          <label>Подступёнок, см
+            <input id="stairRise" type="number" min="1" max="30" step="0.5" value="17"/>
+          </label>
+          <label>Проступь, см
+            <input id="stairRun" type="number" min="8" max="80" step="0.5" value="52"/>
+          </label>
+        </div>
+      </div>
+      <label id="customWrap">Профиль: x,h через точку с запятой
+        <textarea id="customPts">0,0; 70,0; 70,17; 98,17; 98,34; 126,34; 126,51; 154,51; 220,51</textarea>
+      </label>
+
+      <h2>Поза</h2>
+      <label class="row"><span>Положение переда, см <b id="poseXVal">55</b></span>
+        <input id="poseX" type="range" min="0" max="420" step="0.5" value="55"/>
+      </label>
+      <label class="row"><span>Высота низа платформы, см <b id="poseHVal">42</b></span>
+        <input id="poseH" type="range" min="0" max="200" step="0.5" value="42"/>
+      </label>
+      <h2>Движение</h2>
+      <div class="btns">
+        <button type="button" id="btnRun">Поехали!</button>
+        <button type="button" id="btnPause">Пауза</button>
+        <button type="button" id="btnHome">В начало</button>
+      </div>
+      <label class="row"><span>Скорость <b id="speedVal">4</b></span>
+        <input id="speed" type="range" min="1" max="8" step="1" value="4"/>
+      </label>
+      <p class="hint" id="planHint">Поехали! сначала продумывает движение, затем едет до цели или до облома.</p>
+      <div class="btns">
+        <button type="button" id="btnNom">Номинал</button>
+        <button type="button" id="btnLower">Опустить платформу</button>
+        <button type="button" id="btnGround">Колёса к грунту</button>
+      </div>
+      <label><input id="autoGround" type="checkbox"/> Держать колёса на грунте в пределах хода</label>
+      <div class="lifts" id="lifts"></div>
+      <p class="hint">Ход колеса только вверх от номинала, как в ТЗ. Колесо ниже номинала не опускается. Платформу можно двигать мышью по холсту. Стрелки — шаг 1 см.</p>
+    </aside>
+    <main>
+      <canvas id="view" width="1100" height="620"></canvas>
+      <div class="status" id="status"></div>
+    </main>
+  </div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const canvas = $("view");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      lifts: [0, 0, 0],
+      drag: null,
+      spin: 0,
+      lastFront: null
+    };
+
+    const motion = {
+      plan: [],
+      idx: 0,
+      playing: false,
+      raf: 0,
+      lastTs: 0,
+      label: "",
+      error: "",
+      paused: false
+    };
+
+    function num(id) { return Number($(id).value); }
+
+    function axleCount() { return Number($("formula").value); }
+
+    function axleNames(n) {
+      if (n === 2) return ["П", "З"];
+      if (n === 3) return ["П", "С", "З"];
+      return ["П", "2", "3", "З"];
+    }
+
+    function axleOffsetsFromRear() {
+      const n = axleCount();
+      const L = num("bodyLen");
+      const frontInset = num("frontInset");
+      const rearInset = num("rearInset");
+      const rear = rearInset;
+      const front = L - frontInset;
+      const xs = [];
+      for (let i = 0; i < n; i++) {
+        const fromFront = n === 1 ? 0 : i / (n - 1);
+        xs.push(front + (rear - front) * fromFront);
+      }
+      return xs;
+    }
+
+    function parseCustom(text) {
+      const pts = [];
+      text.split(";").forEach((chunk) => {
+        const p = chunk.split(",").map((s) => Number(s.trim()));
+        if (p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1])) pts.push({ x: p[0], y: p[1] });
+      });
+      pts.sort((a, b) => a.x - b.x);
+      if (pts.length < 2) return [{ x: 0, y: 0 }, { x: 300, y: 0 }];
+      if (pts[0].x > 0) pts.unshift({ x: 0, y: pts[0].y });
+      if (pts[pts.length - 1].x < 300) pts.push({ x: 300, y: pts[pts.length - 1].y });
+      return pts;
+    }
+
+    function terrainPoints() {
+      const type = $("terrainType").value;
+      if (type === "flat") return [{ x: 0, y: 0 }, { x: 320, y: 0 }];
+      if (type === "step") {
+        const x = num("stepX"), h = num("stepH"), w = Math.max(4, num("stepW"));
+        return [
+          { x: 0, y: 0 }, { x: x, y: 0 }, { x: x, y: h },
+          { x: x + w, y: h }, { x: x + w, y: 0 }, { x: 320, y: 0 }
+        ];
+      }
+      if (type === "stairs" || type === "stairsDown") {
+        const x0 = num("stairX");
+        const n = Math.max(1, Math.round(num("stairN")));
+        const rise = num("stairRise");
+        const run = num("stairRun");
+        const pts = [{ x: 0, y: 0 }, { x: x0, y: 0 }];
+        if (type === "stairs") {
+          for (let i = 1; i <= n; i++) {
+            pts.push({ x: x0 + (i - 1) * run, y: i * rise });
+            pts.push({ x: x0 + i * run, y: i * rise });
+          }
+          pts.push({ x: 320, y: n * rise });
+        } else {
+          const top = n * rise;
+          pts[0] = { x: 0, y: top };
+          pts[1] = { x: x0, y: top };
+          for (let i = 1; i <= n; i++) {
+            pts.push({ x: x0 + (i - 1) * run, y: top - i * rise });
+            pts.push({ x: x0 + i * run, y: top - i * rise });
+          }
+          pts.push({ x: 320, y: 0 });
+        }
+        return pts;
+      }
+      return parseCustom($("customPts").value);
+    }
+
+    function terrainY(pts, x) {
+      if (x <= pts[0].x) return pts[0].y;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        if (x <= b.x) {
+          if (Math.abs(b.x - a.x) < 1e-9) return Math.max(a.y, b.y);
+          const t = (x - a.x) / (b.x - a.x);
+          return a.y + (b.y - a.y) * t;
+        }
+      }
+      return pts[pts.length - 1].y;
+    }
+
+    function wheelClearCenterY(pts, x, r) {
+      let need = -Infinity;
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const tx = x - r + (2 * r * i) / steps;
+        const ty = terrainY(pts, tx);
+        const dx = tx - x;
+        const rest = r * r - dx * dx;
+        if (rest >= 0) need = Math.max(need, ty + Math.sqrt(rest));
+      }
+      pts.forEach((p) => {
+        const dx = p.x - x;
+        const rest = r * r - dx * dx;
+        if (rest >= 0) need = Math.max(need, p.y + Math.sqrt(rest));
+      });
+      return need;
+    }
+
+    function syncLiftCount() {
+      const n = axleCount();
+      while (state.lifts.length < n) state.lifts.push(0);
+      state.lifts.length = n;
+      const max = num("liftMax");
+      state.lifts = state.lifts.map((u) => Math.min(max, Math.max(0, u)));
+      const box = $("lifts");
+      box.innerHTML = "";
+      axleNames(n).forEach((name, i) => {
+        const lab = document.createElement("label");
+        lab.className = "row";
+        lab.innerHTML = `<span>Подъём ${name}, см <b id="liftVal${i}">${state.lifts[i].toFixed(1)}</b></span>`;
+        const inp = document.createElement("input");
+        inp.type = "range";
+        inp.min = "0";
+        inp.max = String(max);
+        inp.step = "0.5";
+        inp.value = String(state.lifts[i]);
+        inp.addEventListener("input", () => {
+          stopMotion();
+          $("autoGround").checked = false;
+          state.lifts[i] = Number(inp.value);
+          draw();
+        });
+        lab.appendChild(inp);
+        box.appendChild(lab);
+      });
+    }
+
+    function model() {
+      const pts = terrainPoints();
+      const n = axleCount();
+      const r = num("wheelD") / 2;
+      const L = num("bodyLen");
+      const ride = num("rideH");
+      const liftMax = num("liftMax");
+      const front = num("poseX");
+      const x0 = front - L;
+      const hb = num("poseH");
+      const offs = axleOffsetsFromRear();
+      if ($("autoGround").checked) {
+        for (let i = 0; i < n; i++) {
+          const wx = x0 + offs[i];
+          const needC = wheelClearCenterY(pts, wx, r);
+          const u = needC - r - hb + ride;
+          state.lifts[i] = Math.min(liftMax, Math.max(0, u));
+        }
+      }
+      const wheels = offs.map((off, i) => {
+        const x = x0 + off;
+        const u = state.lifts[i];
+        const cy = hb - ride + r + u;
+        const needC = wheelClearCenterY(pts, x, r);
+        const gap = cy - needC;
+        return {
+          name: axleNames(n)[i],
+          x, u, cy, r,
+          bottom: cy - r,
+          needC,
+          gap,
+          hit: gap < -0.15,
+          contact: Math.abs(gap) <= 0.4,
+          bodyHit: cy + r > hb + 0.15
+        };
+      });
+      let bodyHit = false;
+      for (let x = x0; x <= x0 + L; x += 0.5) {
+        if (terrainY(pts, x) > hb + 0.15) { bodyHit = true; break; }
+      }
+      pts.forEach((p) => {
+        if (p.x >= x0 && p.x <= x0 + L && p.y > hb + 0.15) bodyHit = true;
+      });
+      const contacts = wheels.filter((w) => w.contact).length;
+      const hits = wheels.filter((w) => w.hit).length;
+      return { pts, n, r, L, ride, liftMax, x0, front, hb, wheels, bodyHit, contacts, hits };
+    }
+
+    function worldBounds(m) {
+      const minX = m.x0 - 28;
+      const maxX = m.front + 78;
+      let minY = -6;
+      let maxY = Math.max(36, m.hb + 16, ...m.wheels.map((w) => w.cy + w.r + 10));
+      for (let x = minX; x <= maxX; x += 1) {
+        maxY = Math.max(maxY, terrainY(m.pts, x) + 14);
+      }
+      m.pts.forEach((p) => {
+        if (p.x >= minX && p.x <= maxX) maxY = Math.max(maxY, p.y + 14);
+      });
+      return { minX, maxX, minY, maxY };
+    }
+
+    function draw() {
+      const m = model();
+      if (state.lastFront != null && m.r > 0) {
+        state.spin += (m.front - state.lastFront) / m.r;
+      }
+      state.lastFront = m.front;
+      $("poseXVal").textContent = m.front.toFixed(1);
+      $("poseHVal").textContent = m.hb.toFixed(1);
+      m.wheels.forEach((w, i) => {
+        const el = $("liftVal" + i);
+        if (el) el.textContent = w.u.toFixed(1);
+        const inp = $("lifts").querySelectorAll("input")[i];
+        if (inp && $("autoGround").checked) inp.value = String(w.u);
+      });
+
+      const dpr = window.devicePixelRatio || 1;
+      const cssW = canvas.clientWidth || 1100;
+      const cssH = Math.max(420, Math.round(cssW * 0.56));
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      canvas.style.height = cssH + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = cssW, H = cssH;
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, W, H);
+
+      const b = worldBounds(m);
+      const padL = 46, padR = 16, padT = 18, padB = 36;
+      const sx = (W - padL - padR) / (b.maxX - b.minX);
+      const sy = (H - padT - padB) / (b.maxY - b.minY);
+      const s = Math.min(sx, sy);
+      const ox = padL - b.minX * s;
+      const oy = H - padB + b.minY * s;
+      const X = (x) => ox + x * s;
+      const Y = (y) => oy - y * s;
+
+      ctx.strokeStyle = "#eee";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#888";
+      ctx.font = "11px sans-serif";
+      const grid = 10;
+      for (let x = Math.ceil(b.minX / grid) * grid; x <= b.maxX; x += grid) {
+        ctx.beginPath(); ctx.moveTo(X(x), Y(b.minY)); ctx.lineTo(X(x), Y(b.maxY)); ctx.stroke();
+        ctx.fillText(String(x), X(x) + 2, H - 16);
+      }
+      for (let y = Math.ceil(b.minY / grid) * grid; y <= b.maxY; y += grid) {
+        ctx.beginPath(); ctx.moveTo(X(b.minX), Y(y)); ctx.lineTo(X(b.maxX), Y(y)); ctx.stroke();
+        ctx.fillText(String(y), 8, Y(y) + 3);
+      }
+
+      ctx.beginPath();
+      ctx.moveTo(X(m.pts[0].x), Y(b.minY));
+      m.pts.forEach((p, i) => {
+        if (i === 0) ctx.lineTo(X(p.x), Y(p.y));
+        else ctx.lineTo(X(p.x), Y(p.y));
+      });
+      ctx.lineTo(X(m.pts[m.pts.length - 1].x), Y(b.minY));
+      ctx.closePath();
+      ctx.fillStyle = "#e7e1d6";
+      ctx.fill();
+      ctx.beginPath();
+      m.pts.forEach((p, i) => i ? ctx.lineTo(X(p.x), Y(p.y)) : ctx.moveTo(X(p.x), Y(p.y)));
+      ctx.strokeStyle = "#444";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const bodyH = 4;
+      ctx.fillStyle = m.bodyHit ? "#f3c1c1" : "#f4f1ea";
+      ctx.strokeStyle = m.bodyHit ? "#b91c1c" : "#222";
+      ctx.lineWidth = 2;
+      ctx.fillRect(X(m.x0), Y(m.hb + bodyH), m.L * s, bodyH * s);
+      ctx.strokeRect(X(m.x0), Y(m.hb + bodyH), m.L * s, bodyH * s);
+      ctx.fillStyle = "#222";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("перёд", X(m.front) - 36, Y(m.hb + bodyH) - 6);
+      ctx.fillStyle = "#f6e2b3";
+      ctx.strokeStyle = "#8a5a00";
+      ctx.fillRect(X(m.x0 + m.L / 2 - 6), Y(m.hb + bodyH - 0.6), 12 * s, 2.6 * s);
+      ctx.strokeRect(X(m.x0 + m.L / 2 - 6), Y(m.hb + bodyH - 0.6), 12 * s, 2.6 * s);
+
+      m.wheels.forEach((w) => {
+        const strutTop = m.hb;
+        const strutBot = w.cy + 0.2;
+        ctx.strokeStyle = "#1a365d";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(X(w.x), Y(strutTop));
+        ctx.lineTo(X(w.x), Y(strutBot));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(X(w.x), Y(w.cy), w.r * s, 0, Math.PI * 2);
+        ctx.fillStyle = (w.hit || w.bodyHit) ? "#f3c1c1" : (w.contact ? "#cfe0c8" : "#d9e4f2");
+        ctx.fill();
+        ctx.strokeStyle = (w.hit || w.bodyHit) ? "#b91c1c" : "#1a365d";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        const cx = X(w.x), cy = Y(w.cy), rr = w.r * s;
+        ctx.strokeStyle = (w.hit || w.bodyHit) ? "#b91c1c" : "#1a365d";
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 4; k++) {
+          const a = state.spin + k * Math.PI / 2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(cx + Math.cos(a) * rr * 0.92, cy + Math.sin(a) * rr * 0.92);
+          ctx.stroke();
+        }
+        const mark = state.spin;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(mark) * rr * 0.62, cy + Math.sin(mark) * rr * 0.62, Math.max(2.5, rr * 0.12), 0, Math.PI * 2);
+        ctx.fillStyle = "#b45309";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.max(3, rr * 0.16), 0, Math.PI * 2);
+        ctx.fillStyle = "#1a365d";
+        ctx.fill();
+        ctx.fillStyle = "#1a365d";
+        ctx.font = "12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(w.name, cx, cy - rr - 4);
+        ctx.textAlign = "left";
+      });
+
+      ctx.fillStyle = "#444";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("см, сетка 10 см", 8, 14);
+
+      const lines = [];
+      lines.push(`Формула ${m.n * 2}×${m.n * 2}, оси: ${m.wheels.map((w) => w.name).join(" ")}. Диаметр ${num("wheelD")} см, ход вверх ${m.liftMax} см.`);
+      m.wheels.forEach((w) => {
+        const st = w.hit ? "врезание" : (w.contact ? "опора" : `зазор ${w.gap.toFixed(1)} см`);
+        const body = w.bodyHit ? ", колесо пересекает кузов" : "";
+        lines.push(`${w.name}: подъём ${w.u.toFixed(1)} см, ${st}${body}`);
+      });
+      const wheelBody = m.wheels.some((w) => w.bodyHit);
+      if (m.bodyHit) lines.push("Кузов пересекает ландшафт.");
+      if (wheelBody) lines.push("Колесо пересекает кузов: ход подъёма больше запаса высоты.");
+      if (m.hits) lines.push("Есть врезание колёс: не хватает подъёма или высоты платформы.");
+      if (!m.contacts) lines.push("Нет опоры: ни одно колесо не касается грунта.");
+      else lines.push(`Опора: ${m.contacts} из ${m.n} колёс борта.`);
+      if (motion.error) lines.push(motion.error);
+      else if (motion.plan.length) {
+        lines.push(`План: кадр ${Math.min(motion.idx + 1, motion.plan.length)} из ${motion.plan.length}. ${motion.label || ""}`.trim());
+      }
+      $("status").textContent = lines.join("\n");
+      $("status").className = "status" + ((m.bodyHit || m.hits || !m.contacts || wheelBody || motion.error) ? " bad" : " good");
+    }
+
+    function syncTerrainUi() {
+      const t = $("terrainType").value;
+      $("stepFields").style.display = t === "step" ? "grid" : "none";
+      $("stairFields").style.display = (t === "stairs" || t === "stairsDown") ? "block" : "none";
+      $("customWrap").style.display = t === "custom" ? "block" : "none";
+    }
+
+    function cloneLifts(arr) { return arr.map((v) => v); }
+
+    function geom() {
+      return {
+        pts: terrainPoints(),
+        n: axleCount(),
+        r: num("wheelD") / 2,
+        D: num("wheelD"),
+        L: num("bodyLen"),
+        ride: num("rideH"),
+        liftMax: num("liftMax"),
+        offs: axleOffsetsFromRear()
+      };
+    }
+
+    function wheelXs(g, front) {
+      const x0 = front - g.L;
+      return g.offs.map((off) => x0 + off);
+    }
+
+    function contactBottoms(g, front) {
+      return wheelXs(g, front).map((x) => wheelClearCenterY(g.pts, x, g.r) - g.r);
+    }
+
+    function maxTerrainUnderBody(g, front) {
+      let maxT = -Infinity;
+      const x0 = front - g.L;
+      for (let x = x0; x <= front; x += 0.5) maxT = Math.max(maxT, terrainY(g.pts, x));
+      g.pts.forEach((p) => {
+        if (p.x >= x0 && p.x <= front) maxT = Math.max(maxT, p.y);
+      });
+      return maxT;
+    }
+
+    function applyPose(pose) {
+      $("autoGround").checked = false;
+      $("poseX").value = String(pose.front);
+      $("poseH").value = String(pose.hb);
+      state.lifts = cloneLifts(pose.lifts);
+      const inputs = $("lifts").querySelectorAll("input");
+      state.lifts.forEach((u, i) => {
+        if (inputs[i]) inputs[i].value = String(u);
+      });
+    }
+
+    function poseValid(g, pose) {
+      if (!pose || pose.lifts.length !== g.n) return false;
+      for (let i = 0; i < g.n; i++) {
+        const u = pose.lifts[i];
+        if (u < -0.05 || u > g.liftMax + 0.05) return false;
+        if (u > g.ride - g.D + 0.25) return false;
+        const bottom = pose.hb - g.ride + u;
+        const need = wheelClearCenterY(g.pts, wheelXs(g, pose.front)[i], g.r) - g.r;
+        if (bottom < need - 0.25) return false;
+      }
+      return maxTerrainUnderBody(g, pose.front) <= pose.hb - 0.8;
+    }
+
+    function fitCruise(g, front, prev) {
+      const bottoms = contactBottoms(g, front);
+      const hMin = Math.min.apply(null, bottoms);
+      const hMax = Math.max.apply(null, bottoms);
+      if (hMax - hMin > g.liftMax + 0.15) return null;
+      let hb = hMin + g.ride;
+      if (prev) {
+        const sameLevel = hMax - hMin < 1.0;
+        if (sameLevel) hb = hMin + g.ride;
+        else hb = prev.hb;
+      }
+      if (maxTerrainUnderBody(g, front) > hb - 0.8) return null;
+      const lifts = bottoms.map((h) => h - (hb - g.ride));
+      if (lifts.some((u) => u < -0.2 || u > g.liftMax + 0.15)) return null;
+      if (lifts.some((u) => u > g.ride - g.D + 0.25)) return null;
+      const pose = {
+        front,
+        hb,
+        lifts: lifts.map((u) => Math.min(g.liftMax, Math.max(0, u))),
+        label: "едет"
+      };
+      return poseValid(g, pose) ? pose : null;
+    }
+
+    function startPose(g) {
+      for (let x = Math.max(55, g.L + 8); x >= g.L + 4; x -= 1) {
+        const pose = fitCruise(g, x);
+        if (pose) return pose;
+      }
+      for (let x = 56; x < 120; x += 1) {
+        const pose = fitCruise(g, x);
+        if (pose) return pose;
+      }
+      return null;
+    }
+
+    function goalFront(g) {
+      const type = $("terrainType").value;
+      if (type === "flat") return 150;
+      if (type === "step") return num("stepX") + Math.max(4, num("stepW")) + g.L + 12;
+      if (type === "stairs" || type === "stairsDown") {
+        const n = Math.max(1, Math.round(num("stairN")));
+        return num("stairX") + n * num("stairRun") + g.L + 12;
+      }
+      return Math.min(330, g.pts[g.pts.length - 1].x - 8);
+    }
+
+    function lookaheadNeed(g, front, hb, axle, dist) {
+      let need = 0;
+      const xWheel = front - g.L + g.offs[axle];
+      for (let d = 0; d <= dist; d += 0.5) {
+        const bottom = wheelClearCenterY(g.pts, xWheel + d, g.r) - g.r;
+        need = Math.max(need, bottom - (hb - g.ride));
+      }
+      return need;
+    }
+
+    function pushPose(plan, pose, label) {
+      const next = {
+        front: pose.front,
+        hb: pose.hb,
+        lifts: cloneLifts(pose.lifts),
+        label: label || pose.label || ""
+      };
+      const last = plan[plan.length - 1];
+      if (last &&
+          Math.abs(last.front - next.front) < 0.01 &&
+          Math.abs(last.hb - next.hb) < 0.01 &&
+          last.lifts.every((u, i) => Math.abs(u - next.lifts[i]) < 0.01)) {
+        last.label = next.label;
+        return;
+      }
+      plan.push(next);
+    }
+
+    function interpTo(plan, from, to, label, steps) {
+      const n = Math.max(1, steps || 8);
+      for (let s = 1; s <= n; s++) {
+        const t = s / n;
+        pushPose(plan, {
+          front: from.front + (to.front - from.front) * t,
+          hb: from.hb + (to.hb - from.hb) * t,
+          lifts: from.lifts.map((u, i) => u + (to.lifts[i] - u) * t)
+        }, label);
+      }
+    }
+
+    function refitSupports(g, pose, liftedMask) {
+      const bottoms = contactBottoms(g, pose.front);
+      const lifts = pose.lifts.slice();
+      for (let i = 0; i < g.n; i++) {
+        if (liftedMask[i]) continue;
+        lifts[i] = Math.min(g.liftMax, Math.max(0, bottoms[i] - (pose.hb - g.ride)));
+      }
+      return { front: pose.front, hb: pose.hb, lifts, label: pose.label };
+    }
+
+    function cruiseOk(prev, next) {
+      if (!next) return false;
+      if (next.hb < prev.hb - 1.1) return false;
+      for (let i = 0; i < prev.lifts.length; i++) {
+        if (next.lifts[i] > prev.lifts[i] + 1.3) return false;
+      }
+      return true;
+    }
+
+    function abortPlan(g, plan, pose, error) {
+      if (pose) {
+        const bad = {
+          front: pose.front + 2,
+          hb: pose.hb,
+          lifts: pose.lifts.slice(),
+          label: "облом"
+        };
+        pushPose(plan, bad, "облом");
+      }
+      return { ok: false, error, plan };
+    }
+
+    function planMotion() {
+      const g = geom();
+      const plan = [];
+      let pose = startPose(g);
+      if (!pose) return { ok: false, error: "Нет стартовой позы: проверьте высоту, диаметр и ландшафт.", plan };
+      pushPose(plan, pose, "старт");
+      const goal = goalFront(g);
+      const names = axleNames(g.n);
+      const rate = 1;
+      const look = g.r + 2;
+      let guard = 0;
+
+      function needAt(front, hb, axle) {
+        return Math.max(
+          contactBottoms(g, front)[axle] - (hb - g.ride),
+          lookaheadNeed(g, front, hb, axle, look)
+        );
+      }
+
+      while (pose.front < goal - 0.2 && guard++ < 5000) {
+        const bottoms = contactBottoms(g, pose.front);
+        const hMin = Math.min.apply(null, bottoms);
+        const hMax = Math.max.apply(null, bottoms);
+        if (hMax - hMin < 1 && Math.abs(pose.hb - (hMin + g.ride)) > 0.4) {
+          const hb = pose.hb + Math.max(-rate, Math.min(rate, hMin + g.ride - pose.hb));
+          const lifts = bottoms.map((h) => Math.max(0, h - (hb - g.ride)));
+          const next = { front: pose.front, hb, lifts, label: "едет" };
+          if (poseValid(g, next)) {
+            pushPose(plan, next, "едет");
+            pose = next;
+            continue;
+          }
+        }
+
+        let lifting = false;
+        const lifted = pose.lifts.slice();
+        for (let i = 0; i < g.n; i++) {
+          const need = needAt(pose.front, pose.hb, i);
+          if (need > g.liftMax + 0.2) {
+            return abortPlan(g, plan, pose, "Облом: оси " + names[i] + " не хватает хода подъёма.");
+          }
+          if (need > g.ride - g.D + 0.25) {
+            return abortPlan(g, plan, pose, "Облом: при подъёме колесо упрётся в кузов. Увеличьте высоту низа.");
+          }
+          if (need > lifted[i] + 0.25) {
+            lifted[i] = Math.min(g.liftMax, lifted[i] + rate, Math.max(need, lifted[i]));
+            lifting = true;
+          }
+        }
+        if (lifting) {
+          const next = { front: pose.front, hb: pose.hb, lifts: lifted, label: "поднять" };
+          if (!poseValid(g, next)) {
+            return abortPlan(g, plan, pose, "Облом: нельзя поднять колёса.");
+          }
+          pushPose(plan, next, "поднять");
+          pose = next;
+          continue;
+        }
+
+        const nextFront = pose.front + 1;
+        const nextNeed = [];
+        for (let i = 0; i < g.n; i++) nextNeed.push(needAt(nextFront, pose.hb, i));
+        if (nextNeed.some((u) => u > g.liftMax + 0.2)) {
+          const axle = nextNeed.findIndex((u) => u > g.liftMax + 0.2);
+          return abortPlan(g, plan, pose, "Облом: оси " + names[axle] + " не хватает хода подъёма.");
+        }
+        const movedLifts = pose.lifts.map((u, i) => {
+          const target = Math.max(0, contactBottoms(g, nextFront)[i] - (pose.hb - g.ride));
+          if (nextNeed[i] > u + 0.25) return u;
+          return u + Math.max(-rate, Math.min(rate, target - u));
+        });
+        const moved = { front: nextFront, hb: pose.hb, lifts: movedLifts, label: "едет" };
+        if (!poseValid(g, moved)) {
+          return abortPlan(g, plan, pose, "Облом: дальше проехать нельзя при текущих размерах.");
+        }
+        pushPose(plan, moved, "едет");
+        pose = moved;
+      }
+
+      if (pose.front < goal - 1.5) {
+        return abortPlan(g, plan, pose, "Облом: план оборвался до цели.");
+      }
+      pushPose(plan, pose, "финиш");
+      return { ok: true, error: "", plan };
+    }
+
+    function stopMotion() {
+      motion.playing = false;
+      if (motion.raf) cancelAnimationFrame(motion.raf);
+      motion.raf = 0;
+    }
+
+    function tickMotion(ts) {
+      if (!motion.playing) return;
+      if (!motion.lastTs) motion.lastTs = ts;
+      const stepMs = 110 / Math.max(1, num("speed"));
+      if (ts - motion.lastTs >= stepMs) {
+        motion.lastTs = ts;
+        motion.idx += 1;
+        if (motion.idx >= motion.plan.length) {
+          motion.playing = false;
+          motion.idx = motion.plan.length - 1;
+          motion.label = motion.error ? "облом" : "финиш";
+          if (motion.error) $("planHint").textContent = motion.error + " Остановка в месте облома.";
+          else $("planHint").textContent = "Доехали до цели.";
+          draw();
+          return;
+        }
+        applyPose(motion.plan[motion.idx]);
+        motion.label = motion.plan[motion.idx].label;
+        draw();
+      }
+      motion.raf = requestAnimationFrame(tickMotion);
+    }
+
+    function resumeMotion() {
+      if (!motion.plan.length || motion.idx >= motion.plan.length - 1) return false;
+      motion.paused = false;
+      motion.playing = true;
+      motion.lastTs = 0;
+      $("planHint").textContent = motion.error
+        ? "План оборвался. Едем до облома: " + motion.error
+        : "Едем до цели.";
+      motion.raf = requestAnimationFrame(tickMotion);
+      draw();
+      return true;
+    }
+
+    function pauseMotion() {
+      if (!motion.playing) return;
+      stopMotion();
+      motion.paused = true;
+      motion.label = "пауза";
+      $("planHint").textContent = "Пауза.";
+      draw();
+    }
+
+    function goHome() {
+      stopMotion();
+      motion.paused = false;
+      motion.error = "";
+      if (motion.plan.length) {
+        motion.idx = 0;
+        applyPose(motion.plan[0]);
+        motion.label = "начало";
+      } else {
+        const pose = startPose(geom());
+        if (pose) applyPose(pose);
+      }
+      $("planHint").textContent = "В начале.";
+      draw();
+    }
+
+    function runMotion() {
+      if (motion.paused && resumeMotion()) return;
+      stopMotion();
+      motion.paused = false;
+      motion.error = "";
+      $("planHint").textContent = "Строю план…";
+      const result = planMotion();
+      motion.plan = result.plan;
+      motion.idx = 0;
+      motion.error = result.ok ? "" : result.error;
+      if (!result.plan.length) {
+        $("planHint").textContent = result.error || "План пуст.";
+        draw();
+        return;
+      }
+      $("planHint").textContent = result.ok
+        ? "План готов: " + result.plan.length + " кадров. Едем до цели."
+        : "План оборвался. Едем до облома: " + result.error;
+      applyPose(result.plan[0]);
+      motion.label = result.plan[0].label;
+      motion.playing = true;
+      motion.lastTs = 0;
+      draw();
+      motion.raf = requestAnimationFrame(tickMotion);
+    }
+
+    function setNominal() {
+      stopMotion();
+      motion.error = "";
+      const g = geom();
+      const pose = fitCruise(g, num("poseX"), { hb: num("poseH"), lifts: state.lifts, front: num("poseX") }) || startPose(g);
+      if (pose) applyPose(pose);
+      else {
+        $("poseH").value = $("rideH").value;
+        $("autoGround").checked = false;
+        state.lifts = state.lifts.map(() => 0);
+        syncLiftCount();
+      }
+      draw();
+    }
+
+    function dropWheels() {
+      stopMotion();
+      $("autoGround").checked = true;
+      draw();
+    }
+
+    window.MotoStand = { planMotion, motion };
+
+    ["formula", "bodyLen", "wheelD", "liftMax", "rideH", "frontInset", "rearInset",
+     "terrainType", "stepX", "stepH", "stepW", "stairX", "stairN", "stairRise", "stairRun",
+     "customPts", "poseX", "poseH", "autoGround", "speed"].forEach((id) => {
+      $(id).addEventListener("input", () => {
+        if (id !== "speed") stopMotion();
+        if (id === "speed") $("speedVal").textContent = $("speed").value;
+        if (id === "formula" || id === "liftMax") syncLiftCount();
+        if (id === "terrainType") syncTerrainUi();
+        if (id === "rideH" && Number($("poseH").value) === Number($("poseH").dataset.prevRide || $("rideH").value)) {
+          $("poseH").value = $("rideH").value;
+        }
+        if (id === "rideH") $("poseH").dataset.prevRide = $("rideH").value;
+        draw();
+      });
+      $(id).addEventListener("change", () => {
+        if (id !== "speed") stopMotion();
+        if (id === "formula" || id === "liftMax") syncLiftCount();
+        if (id === "terrainType") syncTerrainUi();
+        draw();
+      });
+    });
+
+    $("btnNom").addEventListener("click", setNominal);
+    $("btnGround").addEventListener("click", dropWheels);
+    $("btnRun").addEventListener("click", runMotion);
+    $("btnPause").addEventListener("click", pauseMotion);
+    $("btnHome").addEventListener("click", goHome);
+    $("btnLower").addEventListener("click", () => {
+      stopMotion();
+      $("poseH").value = String(Math.max(0, num("poseH") - 1));
+      draw();
+    });
+
+    canvas.addEventListener("pointerdown", (e) => {
+      stopMotion();
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add("drag");
+      state.drag = { x: e.clientX, pose: num("poseX") };
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!state.drag) return;
+      const m = model();
+      const b = worldBounds(m);
+      const cssW = canvas.clientWidth;
+      const padL = 46, padR = 16;
+      const sx = (cssW - padL - padR) / (b.maxX - b.minX);
+      const dx = (e.clientX - state.drag.x) / sx;
+      $("poseX").value = String(state.drag.pose + dx);
+      draw();
+    });
+    function endDrag() {
+      state.drag = null;
+      canvas.classList.remove("drag");
+    }
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    window.addEventListener("keydown", (e) => {
+      if (e.target && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) return;
+      if (e.key === "ArrowRight") { stopMotion(); $("poseX").value = String(num("poseX") + 1); draw(); }
+      if (e.key === "ArrowLeft") { stopMotion(); $("poseX").value = String(num("poseX") - 1); draw(); }
+    });
+    window.addEventListener("resize", draw);
+
+    $("poseH").dataset.prevRide = $("rideH").value;
+    syncLiftCount();
+    syncTerrainUi();
+    setNominal();
+  </script>
+</body>
+</html>
